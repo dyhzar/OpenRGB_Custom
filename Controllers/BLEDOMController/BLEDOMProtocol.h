@@ -45,6 +45,62 @@
 \*---------------------------------------------------------*/
 #define BLEDOM_FRAME_SIZE           9
 
+/*---------------------------------------------------------*\
+| MELK variant (MELK-OA10 and similar)                      |
+|                                                           |
+|   Same transport, but the controller ignores commands     |
+|   until it has received two short login frames, and some  |
+|   frames differ:                                          |
+|                                                           |
+|   Login       7E 07 83, then 7E 04 04                     |
+|   Color       7E 00 05 03 RR GG BB 00 EF                  |
+|   Brightness  7E 04 01 BB 01 FF FF 00 EF                  |
+|   Effect      7E 05 03 EE 06 FF FF 00 EF                  |
+|                                                           |
+|   The login can switch the lamp off, so power has to be   |
+|   sent again after it. Frames and effect codes come from  |
+|   https://github.com/dave-code-ruiz/elkbledom             |
+\*---------------------------------------------------------*/
+#define BLEDOM_LOGIN_FRAME_SIZE     3
+#define BLEDOM_LOGIN_FRAME_COUNT    2
+
+enum
+{
+    BLEDOM_VARIANT_ELK              = 0,
+    BLEDOM_VARIANT_MELK             = 1,
+};
+
+static const unsigned char melk_login_frames[BLEDOM_LOGIN_FRAME_COUNT][BLEDOM_LOGIN_FRAME_SIZE] =
+{
+    { 0x7E, 0x07, 0x83 },
+    { 0x7E, 0x04, 0x04 },
+};
+
+struct MELKEffect
+{
+    const char*     name;
+    unsigned char   code;
+};
+
+static const MELKEffect melk_effects[] =
+{
+    { "Auto Play",      0x00 },
+    { "Magic Back",     0x01 },
+    { "Effect 2",       0x02 },
+    { "Effect 3",       0x03 },
+    { "Effect 4",       0x04 },
+    { "Effect 5",       0x05 },
+    { "Rainbow Cycle",  0x10 },
+    { "Color Wave",     0x20 },
+    { "Breathing",      0x30 },
+    { "Strobe",         0x40 },
+    { "Jump (RGB)",     0x80 },
+    { "Fade (RGB)",     0x90 },
+    { "Blue Scroll",    0xCF },
+};
+
+#define MELK_EFFECT_COUNT           (sizeof(melk_effects) / sizeof(melk_effects[0]))
+
 #define BLEDOM_BRIGHTNESS_MAX       100
 
 #define BLEDOM_SPEED_MAX            100
@@ -98,8 +154,14 @@ inline void BLEDOMBuildFrame(unsigned char* frame, unsigned char b1, unsigned ch
     frame[8] = 0xEF;
 }
 
-inline void BLEDOMBuildColorFrame(unsigned char* frame, const unsigned char* color)
+inline void BLEDOMBuildColorFrame(unsigned char* frame, const unsigned char* color, int variant = BLEDOM_VARIANT_ELK)
 {
+    if(variant == BLEDOM_VARIANT_MELK)
+    {
+        BLEDOMBuildFrame(frame, 0x00, 0x05, 0x03, color[0], color[1], color[2], 0x00);
+        return;
+    }
+
     BLEDOMBuildFrame(frame, 0x07, 0x05, 0x03, color[0], color[1], color[2], 0x10);
 }
 
@@ -115,8 +177,14 @@ inline void BLEDOMBuildPowerFrame(unsigned char* frame, bool on)
     }
 }
 
-inline void BLEDOMBuildBrightnessFrame(unsigned char* frame, unsigned char brightness)
+inline void BLEDOMBuildBrightnessFrame(unsigned char* frame, unsigned char brightness, int variant = BLEDOM_VARIANT_ELK)
 {
+    if(variant == BLEDOM_VARIANT_MELK)
+    {
+        BLEDOMBuildFrame(frame, 0x04, 0x01, brightness, 0x01, 0xFF, 0xFF, 0x00);
+        return;
+    }
+
     BLEDOMBuildFrame(frame, 0x04, 0x01, brightness, 0xFF, 0xFF, 0xFF, 0x00);
 }
 
@@ -125,9 +193,9 @@ inline void BLEDOMBuildSpeedFrame(unsigned char* frame, unsigned char speed)
     BLEDOMBuildFrame(frame, 0x04, 0x02, speed, 0xFF, 0xFF, 0xFF, 0x00);
 }
 
-inline void BLEDOMBuildEffectFrame(unsigned char* frame, unsigned char effect)
+inline void BLEDOMBuildEffectFrame(unsigned char* frame, unsigned char effect, int variant = BLEDOM_VARIANT_ELK)
 {
-    BLEDOMBuildFrame(frame, 0x05, 0x03, effect, 0x03, 0xFF, 0xFF, 0x00);
+    BLEDOMBuildFrame(frame, 0x05, 0x03, effect, (variant == BLEDOM_VARIANT_MELK) ? 0x06 : 0x03, 0xFF, 0xFF, 0x00);
 }
 
 /*---------------------------------------------------------*\

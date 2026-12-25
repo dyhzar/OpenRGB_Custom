@@ -60,8 +60,9 @@ struct BLEDOMWinRTState
     GattWriteOption             write_option    { GattWriteOption::WriteWithoutResponse };
 };
 
-BLEDOMController::BLEDOMController(std::string dev_name, std::string mac)
+BLEDOMController::BLEDOMController(std::string dev_name, std::string mac, int dev_variant)
 {
+    variant                 = dev_variant;
     name                    = dev_name;
     mac_string              = mac;
     address                 = 0;
@@ -133,6 +134,11 @@ std::string BLEDOMController::GetMAC()
 std::string BLEDOMController::GetLocation()
 {
     return("Bluetooth LE: " + mac_string);
+}
+
+int BLEDOMController::GetVariant()
+{
+    return(variant);
 }
 
 /*---------------------------------------------------------*\
@@ -285,7 +291,16 @@ void BLEDOMController::WorkerThreadFunction()
         \*-------------------------------------------------*/
         if(!connected)
         {
-            if(!Connect())
+            bool ready = Connect();
+
+            if(ready && variant == BLEDOM_VARIANT_MELK && !Login())
+            {
+                Disconnect();
+                ReportConnectFailure("MELK login failed");
+                ready = false;
+            }
+
+            if(!ready)
             {
                 if(stopping)
                 {
@@ -332,7 +347,7 @@ void BLEDOMController::WorkerThreadFunction()
 
             if(power_on && effect_pending)
             {
-                BLEDOMBuildEffectFrame(frames[frame_count], (unsigned char)requested_effect);
+                BLEDOMBuildEffectFrame(frames[frame_count], (unsigned char)requested_effect, variant);
                 delays[frame_count] = BLEDOM_COMMAND_SETTLE_TIME;
                 frame_count++;
                 sent_effect         = true;
@@ -349,7 +364,7 @@ void BLEDOMController::WorkerThreadFunction()
 
             if(power_on && brightness_pending)
             {
-                BLEDOMBuildBrightnessFrame(frames[frame_count], (unsigned char)requested_brightness);
+                BLEDOMBuildBrightnessFrame(frames[frame_count], (unsigned char)requested_brightness, variant);
                 delays[frame_count] = BLEDOM_COMMAND_SETTLE_TIME;
                 frame_count++;
                 sent_brightness     = true;
@@ -359,7 +374,7 @@ void BLEDOMController::WorkerThreadFunction()
             if(power_on && color_pending)
             {
                 memcpy(color, pending_color, sizeof(color));
-                BLEDOMBuildColorFrame(frames[frame_count], color);
+                BLEDOMBuildColorFrame(frames[frame_count], color, variant);
                 delays[frame_count] = BLEDOM_MIN_WRITE_INTERVAL;
                 frame_count++;
                 sent_color          = true;
@@ -376,7 +391,7 @@ void BLEDOMController::WorkerThreadFunction()
 
         for(unsigned int frame_idx = 0; frame_idx < frame_count; frame_idx++)
         {
-            success = WriteFrame(frames[frame_idx]);
+            success = WriteFrame(frames[frame_idx], BLEDOM_FRAME_SIZE);
 
             if(!success)
             {
@@ -581,15 +596,59 @@ void BLEDOMController::Disconnect()
     winrt_state->device     = nullptr;
 }
 
-bool BLEDOMController::WriteFrame(unsigned char* frame)
+/*---------------------------------------------------------*\
+| MELK controllers ignore commands until they get these.    |
+| The login can switch the lamp off, so the state OpenRGB   |
+| last asked for is queued again afterwards.                |
+\*---------------------------------------------------------*/
+bool BLEDOMController::Login()
 {
-    LOG_TRACE("[BLEDOM] %s: %02X %02X %02X %02X %02X %02X %02X %02X %02X", name.c_str(),
-              frame[0], frame[1], frame[2], frame[3], frame[4], frame[5], frame[6], frame[7], frame[8]);
+    for(unsigned int frame_idx = 0; frame_idx < BLEDOM_LOGIN_FRAME_COUNT; frame_idx++)
+    {
+        if(!WriteFrame(melk_login_frames[frame_idx], BLEDOM_LOGIN_FRAME_SIZE))
+        {
+            return(false);
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(BLEDOM_LOGIN_FRAME_DELAY));
+    }
+
+    std::lock_guard<std::mutex> lock(pending_mutex);
+
+    if(requested_power == BLEDOM_POWER_ON)
+    {
+        power_pending       = true;
+        speed_pending       = speed_pending      || (requested_speed >= 0);
+        brightness_pending  = brightness_pending || (requested_brightness >= 0);
+
+        if(requested_effect >= 0)
+        {
+            effect_pending  = true;
+        }
+        else
+        {
+            /*---------------------------------------------*\
+            | pending_color keeps the last requested color  |
+            \*---------------------------------------------*/
+            color_pending   = true;
+        }
+    }
+
+    return(true);
+}
+
+bool BLEDOMController::WriteFrame(const unsigned char* frame, unsigned int size)
+{
+    if(size == BLEDOM_FRAME_SIZE)
+    {
+        LOG_TRACE("[BLEDOM] %s: %02X %02X %02X %02X %02X %02X %02X %02X %02X", name.c_str(),
+                  frame[0], frame[1], frame[2], frame[3], frame[4], frame[5], frame[6], frame[7], frame[8]);
+    }
 
     try
     {
         DataWriter writer;
-        writer.WriteBytes(winrt::array_view<const unsigned char>(frame, frame + BLEDOM_FRAME_SIZE));
+        writer.WriteBytes(winrt::array_view<const unsigned char>(frame, frame + size));
 
         GattWriteResult result = winrt_state->characteristic.WriteValueWithResultAsync(writer.DetachBuffer(), winrt_state->write_option).get();
 

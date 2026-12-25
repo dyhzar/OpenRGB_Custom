@@ -26,6 +26,9 @@
 |   "BLEDOMDevices": { "devices": [                         |
 |       { "name": "Desk strip", "mac": "FF:FF:10:E0:4D:84" }|
 |   ] }                                                     |
+|                                                           |
+|   "variant": "melk" selects the MELK protocol, anything   |
+|   else (or no entry) is ELK-BLEDOM.                       |
 \*---------------------------------------------------------*/
 DetectedControllers DetectBLEDOMControllers()
 {
@@ -53,10 +56,16 @@ DetectedControllers DetectBLEDOMControllers()
         std::string         name    = BLEDOM_DEFAULT_NAME;
         unsigned long long  address = 0;
         bool                in_use  = false;
+        int                 variant = BLEDOM_VARIANT_ELK;
 
         if(device.contains("name") && device["name"].is_string() && !device["name"].get<std::string>().empty())
         {
             name = device["name"];
+        }
+
+        if(device.contains("variant") && device["variant"].is_string() && device["variant"].get<std::string>() == "melk")
+        {
+            variant = BLEDOM_VARIANT_MELK;
         }
 
         if(!BLEDOMController::ParseMAC(mac, &address))
@@ -86,7 +95,7 @@ DetectedControllers DetectBLEDOMControllers()
 
         used_addresses.push_back(address);
 
-        BLEDOMController*     controller     = new BLEDOMController(name, mac);
+        BLEDOMController*     controller     = new BLEDOMController(name, mac, variant);
         RGBController_BLEDOM* rgb_controller = new RGBController_BLEDOM(controller);
 
         detected_controllers.push_back(rgb_controller);

@@ -62,6 +62,23 @@ static void TestFrames()
     CHECK(FrameEquals(frame, { 0x7E, 0x05, 0x03, 0x88, 0x03, 0xFF, 0xFF, 0x00, 0xEF }));
 }
 
+static void TestMELKFrames()
+{
+    unsigned char       frame[BLEDOM_FRAME_SIZE];
+    const unsigned char color[3] = { 0x12, 0x34, 0x56 };
+
+    BLEDOMBuildColorFrame(frame, color, BLEDOM_VARIANT_MELK);
+    CHECK(FrameEquals(frame, { 0x7E, 0x00, 0x05, 0x03, 0x12, 0x34, 0x56, 0x00, 0xEF }));
+
+    BLEDOMBuildBrightnessFrame(frame, 50, BLEDOM_VARIANT_MELK);
+    CHECK(FrameEquals(frame, { 0x7E, 0x04, 0x01, 0x32, 0x01, 0xFF, 0xFF, 0x00, 0xEF }));
+
+    BLEDOMBuildEffectFrame(frame, melk_effects[MELK_EFFECT_COUNT - 1].code, BLEDOM_VARIANT_MELK);
+    CHECK(FrameEquals(frame, { 0x7E, 0x05, 0x03, 0xCF, 0x06, 0xFF, 0xFF, 0x00, 0xEF }));
+
+    CHECK(melk_login_frames[0][2] == 0x83 && melk_login_frames[1][2] == 0x04);
+}
+
 static void TestParseMAC()
 {
     unsigned long long address = 0;
@@ -140,6 +157,7 @@ static void TestCrossFade()
 int main()
 {
     TestFrames();
+    TestMELKFrames();
     TestParseMAC();
     TestNearestPreset();
     TestCrossFade();

@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>328</width>
-    <height>110</height>
+    <height>140</height>
    </rect>
   </property>
   <property name="sizePolicy">
@@ -52,6 +52,27 @@
         <property name="placeholderText">
          <string notr="true">FF:FF:10:E0:4D:84</string>
         </property>
+       </widget>
+      </item>
+      <item row="2" column="0">
+       <widget class="QLabel" name="VariantLabel">
+        <property name="text">
+         <string>Type:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="2" column="1">
+       <widget class="QComboBox" name="VariantCombo">
+        <item>
+         <property name="text">
+          <string notr="true">ELK-BLEDOM</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string notr="true">MELK</string>
+         </property>
+        </item>
        </widget>
       </item>
      </layout>

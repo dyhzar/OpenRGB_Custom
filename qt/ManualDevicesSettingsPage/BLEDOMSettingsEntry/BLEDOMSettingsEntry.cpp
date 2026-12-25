@@ -52,6 +52,11 @@ void BLEDOMSettingsEntry::loadFromSettings(const json& data)
     {
         ui->MACEdit->setText(QString::fromStdString(data["mac"]));
     }
+
+    if(data.contains("variant") && data["variant"].is_string() && data["variant"].get<std::string>() == "melk")
+    {
+        ui->VariantCombo->setCurrentIndex(1);
+    }
 }
 
 json BLEDOMSettingsEntry::saveSettings()
@@ -60,6 +65,11 @@ json BLEDOMSettingsEntry::saveSettings()
 
     result["name"] = ui->NameEdit->text().trimmed().toStdString();
     result["mac"]  = ui->MACEdit->text().trimmed().toUpper().toStdString();
+
+    if(ui->VariantCombo->currentIndex() == 1)
+    {
+        result["variant"] = "melk";
+    }
 
     return result;
 }

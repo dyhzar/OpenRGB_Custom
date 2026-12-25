@@ -27,6 +27,7 @@ enum
     BLEDOM_MODE_JUMP_RGB        = 4,
     BLEDOM_MODE_CROSS_FADE      = 5,
     BLEDOM_MODE_OFF             = 6,
+    BLEDOM_MODE_MELK_EFFECT     = 0x100,    /* + MELK effect code */
 };
 
 class RGBController_BLEDOM : public RGBController
@@ -44,5 +45,7 @@ public:
     void        DeviceUpdateMode();
 
 private:
+    void        SetupELKEffects();
+
     BLEDOMController* controller;
 };

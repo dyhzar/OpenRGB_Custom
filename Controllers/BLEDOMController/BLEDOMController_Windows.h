@@ -24,6 +24,7 @@
 \*---------------------------------------------------------*/
 #define BLEDOM_MIN_WRITE_INTERVAL   30      /* ms between writes, faster updates get dropped */
 #define BLEDOM_COMMAND_SETTLE_TIME  250     /* ms after power/effect/speed/brightness frames */
+#define BLEDOM_LOGIN_FRAME_DELAY    1000    /* ms after each MELK login frame                */
 #define BLEDOM_RECONNECT_INTERVAL   5000    /* ms between reconnection attempts              */
 #define BLEDOM_SHUTDOWN_DRAIN_TIME  3000    /* ms to let queued writes go out before closing */
 #define BLEDOM_MAX_FRAMES           5       /* power, effect, speed, brightness, color       */
@@ -40,12 +41,13 @@ struct BLEDOMWinRTState;
 class BLEDOMController
 {
 public:
-    BLEDOMController(std::string dev_name, std::string mac);
+    BLEDOMController(std::string dev_name, std::string mac, int dev_variant);
     ~BLEDOMController();
 
     std::string GetName();
     std::string GetMAC();
     std::string GetLocation();
+    int         GetVariant();
 
     /*-----------------------------------------------------*\
     | All calls are non-blocking. The worker thread only    |
@@ -62,6 +64,7 @@ private:
     std::string             name;
     std::string             mac_string;
     unsigned long long      address;
+    int                     variant;
 
     BLEDOMWinRTState*       winrt_state;
     std::thread*            worker_thread;
@@ -100,5 +103,6 @@ private:
     bool        Connect();
     void        Disconnect();
     void        ReportConnectFailure(const char* reason);
-    bool        WriteFrame(unsigned char* frame);
+    bool        Login();
+    bool        WriteFrame(const unsigned char* frame, unsigned int size);
 };

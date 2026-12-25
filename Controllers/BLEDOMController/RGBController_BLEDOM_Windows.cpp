@@ -52,7 +52,7 @@ RGBController_BLEDOM::RGBController_BLEDOM(BLEDOMController* controller_ptr)
     controller  = controller_ptr;
 
     name        = controller->GetName();
-    vendor      = "ELK-BLEDOM";
+    vendor      = (controller->GetVariant() == BLEDOM_VARIANT_MELK) ? "MELK" : "ELK-BLEDOM";
     type        = DEVICE_TYPE_LEDSTRIP;
     description = "Bluetooth LE LED Strip";
     location    = controller->GetLocation();
@@ -75,6 +75,48 @@ RGBController_BLEDOM::RGBController_BLEDOM(BLEDOMController* controller_ptr)
     Direct.brightness           = BLEDOM_BRIGHTNESS_MAX;
     modes.push_back(Direct);
 
+    if(controller->GetVariant() == BLEDOM_VARIANT_MELK)
+    {
+        for(unsigned int effect_idx = 0; effect_idx < MELK_EFFECT_COUNT; effect_idx++)
+        {
+            mode Effect;
+            Effect.name             = melk_effects[effect_idx].name;
+            Effect.value            = BLEDOM_MODE_MELK_EFFECT + melk_effects[effect_idx].code;
+            Effect.flags            = MODE_FLAG_HAS_SPEED | MODE_FLAG_HAS_BRIGHTNESS;
+            Effect.color_mode       = MODE_COLORS_NONE;
+            Effect.speed_min        = BLEDOM_SPEED_MIN;
+            Effect.speed_max        = BLEDOM_SPEED_MAX;
+            Effect.speed            = BLEDOM_SPEED_DEFAULT;
+            Effect.brightness_min   = BLEDOM_BRIGHTNESS_MIN;
+            Effect.brightness_max   = BLEDOM_BRIGHTNESS_MAX;
+            Effect.brightness       = BLEDOM_BRIGHTNESS_MAX;
+            modes.push_back(Effect);
+        }
+    }
+    else
+    {
+        SetupELKEffects();
+    }
+
+    mode Off;
+    Off.name                    = "Off";
+    Off.value                   = BLEDOM_MODE_OFF;
+    Off.flags                   = 0;
+    Off.color_mode              = MODE_COLORS_NONE;
+    modes.push_back(Off);
+
+    SetupZones();
+}
+
+RGBController_BLEDOM::~RGBController_BLEDOM()
+{
+    Shutdown();
+
+    delete controller;
+}
+
+void RGBController_BLEDOM::SetupELKEffects()
+{
     mode Breathing;
     Breathing.name              = "Breathing";
     Breathing.value             = BLEDOM_MODE_BREATHING;
@@ -152,22 +194,6 @@ RGBController_BLEDOM::RGBController_BLEDOM(BLEDOMController* controller_ptr)
     CrossFade.brightness_max    = BLEDOM_BRIGHTNESS_MAX;
     CrossFade.brightness        = BLEDOM_BRIGHTNESS_MAX;
     modes.push_back(CrossFade);
-
-    mode Off;
-    Off.name                    = "Off";
-    Off.value                   = BLEDOM_MODE_OFF;
-    Off.flags                   = 0;
-    Off.color_mode              = MODE_COLORS_NONE;
-    modes.push_back(Off);
-
-    SetupZones();
-}
-
-RGBController_BLEDOM::~RGBController_BLEDOM()
-{
-    Shutdown();
-
-    delete controller;
 }
 
 void RGBController_BLEDOM::SetupZones()
@@ -223,6 +249,12 @@ void RGBController_BLEDOM::DeviceUpdateMode()
     mode&           active      = modes[active_mode];
     unsigned char   speed       = (unsigned char)active.speed;
     unsigned char   brightness  = (unsigned char)active.brightness;
+
+    if(active.value >= BLEDOM_MODE_MELK_EFFECT)
+    {
+        controller->SetEffect((unsigned char)(active.value - BLEDOM_MODE_MELK_EFFECT), speed, brightness);
+        return;
+    }
 
     switch(active.value)
     {
