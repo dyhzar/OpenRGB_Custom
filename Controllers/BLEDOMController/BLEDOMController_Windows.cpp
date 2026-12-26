@@ -21,13 +21,16 @@
 \*---------------------------------------------------------*/
 #define _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Devices.Bluetooth.h>
+#include <winrt/Windows.Devices.Bluetooth.Advertisement.h>
 #include <winrt/Windows.Devices.Bluetooth.GenericAttributeProfile.h>
 #include <winrt/Windows.Storage.Streams.h>
 
@@ -460,6 +463,50 @@ void BLEDOMController::ReportConnectFailure(const char* reason)
     connect_failures++;
 }
 
+bool BLEDOMController::ScanForDevice()
+{
+    using namespace winrt::Windows::Devices::Bluetooth::Advertisement;
+
+    std::shared_ptr<std::atomic<bool>>  found   = std::make_shared<std::atomic<bool>>(false);
+    unsigned long long                  target  = address;
+    BluetoothLEAdvertisementWatcher     watcher;
+
+    watcher.ScanningMode(BluetoothLEScanningMode::Active);
+
+    winrt::event_token token = watcher.Received(
+        [found, target](BluetoothLEAdvertisementWatcher const&, BluetoothLEAdvertisementReceivedEventArgs const& args)
+        {
+            if(args.BluetoothAddress() == target)
+            {
+                *found = true;
+            }
+        });
+
+    watcher.Start();
+
+    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(BLEDOM_SCAN_TIMEOUT);
+
+    while(!*found && std::chrono::steady_clock::now() < deadline)
+    {
+        /*-------------------------------------------------*\
+        | Stop early if the controller is being destroyed   |
+        \*-------------------------------------------------*/
+        std::unique_lock<std::mutex> lock(pending_mutex);
+
+        if(!worker_running)
+        {
+            break;
+        }
+
+        pending_cv.wait_for(lock, std::chrono::milliseconds(BLEDOM_SCAN_POLL_INTERVAL));
+    }
+
+    watcher.Stop();
+    watcher.Received(token);
+
+    return(*found);
+}
+
 bool BLEDOMController::Connect()
 {
     char reason[128];
@@ -467,6 +514,16 @@ bool BLEDOMController::Connect()
     try
     {
         BluetoothLEDevice device = BluetoothLEDevice::FromBluetoothAddressAsync(address).get();
+
+        /*-------------------------------------------------*\
+        | Windows only knows an unpaired device by address  |
+        | once it has seen it advertise, and forgets it on  |
+        | reboot, so scan for it and try again              |
+        \*-------------------------------------------------*/
+        if(!device && ScanForDevice())
+        {
+            device = BluetoothLEDevice::FromBluetoothAddressAsync(address).get();
+        }
 
         if(!device)
         {

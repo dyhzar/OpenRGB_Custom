@@ -25,6 +25,8 @@
 #define BLEDOM_MIN_WRITE_INTERVAL   30      /* ms between writes, faster updates get dropped */
 #define BLEDOM_COMMAND_SETTLE_TIME  250     /* ms after power/effect/speed/brightness frames */
 #define BLEDOM_LOGIN_FRAME_DELAY    1000    /* ms after each MELK login frame                */
+#define BLEDOM_SCAN_TIMEOUT         10000   /* ms to look for the lamp when Windows lost it */
+#define BLEDOM_SCAN_POLL_INTERVAL   100     /* ms between checks while scanning              */
 #define BLEDOM_RECONNECT_INTERVAL   5000    /* ms between reconnection attempts              */
 #define BLEDOM_SHUTDOWN_DRAIN_TIME  3000    /* ms to let queued writes go out before closing */
 #define BLEDOM_MAX_FRAMES           5       /* power, effect, speed, brightness, color       */
@@ -104,5 +106,6 @@ private:
     void        Disconnect();
     void        ReportConnectFailure(const char* reason);
     bool        Login();
+    bool        ScanForDevice();
     bool        WriteFrame(const unsigned char* frame, unsigned int size);
 };
