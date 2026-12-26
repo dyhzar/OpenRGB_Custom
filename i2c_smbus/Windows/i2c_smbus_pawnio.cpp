@@ -52,16 +52,23 @@ s32 piix4_port_sel(HANDLE pawnio_handle, s32 port)
     HANDLE access_handle = CreateMutexA(NULL, FALSE, GLOBAL_SMBUS_MUTEX_NAME);
     if(access_handle == NULL)
     {
+        LOG_WARNING("[PawnIO] PIIX4 port %d: failed to open SMBus mutex (error %lu)", port, GetLastError());
         return -EIO;
     }
     DWORD wait_status = WaitForSingleObject(access_handle, INFINITE);
     if(wait_status != WAIT_OBJECT_0 && wait_status != WAIT_ABANDONED)
     {
+        LOG_WARNING("[PawnIO] PIIX4 port %d: failed to wait for SMBus mutex (status %lu)", port, wait_status);
         CloseHandle(access_handle);
         return -EIO;
     }
 
     status = pawnio_execute(pawnio_handle, "ioctl_piix4_port_sel", in, in_size, out, 1, &return_size);
+
+    if(status)
+    {
+        LOG_WARNING("[PawnIO] PIIX4 port %d: port select failed (status 0x%08lX)", port, (unsigned long)status);
+    }
 
     ReleaseMutex(access_handle);
     CloseHandle(access_handle);
@@ -404,19 +411,19 @@ bool i2c_smbus_pawnio_detect()
     if(i2c_smbus_pawnio::start_pawnio("SmbusPIIX4.bin", &pawnio_handle) == S_OK)
     {
         /*-------------------------------------------------*\
-        | Select port 0 before registering this interface   |
+        | Select port 0.  If this fails, use the primary    |
+        | bus on its current port, as release 1.0 did.      |
+        | Port 1 is still skipped on failure, so the same   |
+        | RAM can not be detected twice.                    |
         \*-------------------------------------------------*/
-        if(piix4_port_sel(pawnio_handle, 0) == 0)
+        if(piix4_port_sel(pawnio_handle, 0) != 0)
         {
-            bus_detected = true;
-            bus = new i2c_smbus_pawnio(pawnio_handle, "piix4_0", 0);
-            DetectionManager::get()->RegisterI2CBus(bus);
+            LOG_WARNING("[PawnIO] Failed to select PIIX4 port 0; using the current port");
         }
-        else
-        {
-            LOG_WARNING("[PawnIO] Failed to select PIIX4 port 0; interface not registered");
-            pawnio_close(pawnio_handle);
-        }
+
+        bus_detected = true;
+        bus = new i2c_smbus_pawnio(pawnio_handle, "piix4_0", 0);
+        DetectionManager::get()->RegisterI2CBus(bus);
     }
 
     /*-----------------------------------------------------*\
