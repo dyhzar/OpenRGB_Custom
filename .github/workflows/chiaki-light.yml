@@ -1,0 +1,46 @@
+name: Chiaki Light plugin
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "plugins/ChiakiLight/**"
+      - ".github/workflows/chiaki-light.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64 plugin
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.3"  # must match the Qt version of OpenRGB
+          arch: win64_msvc2022_64
+          cache: true
+
+      - name: Build and test
+        shell: cmd
+        run: |
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
+          call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cd plugins\ChiakiLight
+          cl /nologo /std:c++17 /EHsc /W4 /WX /D_CRT_SECURE_NO_WARNINGS /I . tests\test_parser.cpp /Fe:%RUNNER_TEMP%\test_parser.exe /Fo:%RUNNER_TEMP%\ || exit /b 1
+          %RUNNER_TEMP%\test_parser.exe || exit /b 1
+          qmake ChiakiLight.pro || exit /b 1
+          nmake /nologo || exit /b 1
+          mkdir dist || exit /b 1
+          copy /y release\ChiakiLightPlugin.dll dist\ || copy /y ChiakiLightPlugin.dll dist\ || exit /b 1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ChiakiLightPlugin-Windows-x64
+          path: plugins/ChiakiLight/dist/ChiakiLightPlugin.dll
+          if-no-files-found: error
